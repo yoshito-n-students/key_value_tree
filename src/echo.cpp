@@ -1,21 +1,18 @@
-#include <key_value_tree/FlattenTree.h>
+#include <memory>
+
 #include <key_value_tree/tree.hpp>
-#include <ros/console.h>
-#include <ros/init.h>
-#include <ros/node_handle.h>
-#include <ros/spinner.h>
-#include <ros/subscriber.h>
+#include <rclcpp/rclcpp.hpp>
 
 namespace kvt = key_value_tree;
 
-void echo(const kvt::FlattenTreeConstPtr &msg) {
-  ROS_INFO_STREAM("\n" << kvt::Tree::fromFlattenTree(*msg));
-}
-
 int main(int argc, char *argv[]) {
-  ros::init(argc, argv, "echo");
-  ros::NodeHandle nh;
-  ros::Subscriber sub = nh.subscribe("flatten_tree", 1, echo);
-  ros::spin();
+  rclcpp::init(argc, argv);
+  const auto node = std::make_shared<rclcpp::Node>("echo");
+  const auto sub = node->create_subscription<kvt::FlattenTree>(
+      "flatten_tree", 1, [&node](const kvt::FlattenTree &msg) {
+        RCLCPP_INFO_STREAM(node->get_logger(), "\n" << kvt::Tree::fromFlattenTree(msg));
+      });
+  rclcpp::spin(node);
+  rclcpp::shutdown();
   return 0;
 }

@@ -3,14 +3,15 @@
 
 #include <cstdint>
 #include <iostream>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <utility> // for std::forward()
 #include <vector>
 
-#include <key_value_tree/FlattenTree.h>
-#include <ros/time.h>
-#include <xmlrpcpp/XmlRpcValue.h>
+#include <key_value_tree/msg/flatten_tree.hpp>
+#include <rclcpp/time.hpp>
+#include <yaml-cpp/yaml.h>
 
 #include <boost/lexical_cast.hpp>
 #include <boost/operators.hpp>
@@ -22,6 +23,8 @@
 #include <boost/variant.hpp>
 
 namespace key_value_tree {
+
+using FlattenTree = msg::FlattenTree;
 
 ///////////////////////////////////////////////////////
 // Tree structure
@@ -87,7 +90,7 @@ public:
   const Node &root() const { return root_; }
   bool operator==(const Tree &other) const { return root() == other.root(); }
 
-  FlattenTree flatten(const ros::Time &stamp) const {
+  FlattenTree flatten(const rclcpp::Time &stamp) const {
     struct Impl {
       static void apply(FlattenTree *const flatten_tree, const Node &node,
                         const std::string &path = "") {
@@ -152,35 +155,35 @@ public:
     return tree;
   }
 
-  static Tree fromXmlRpcValue(const XmlRpc::XmlRpcValue &value) {
+  // plain scalars become int32 or float64 leaves, and quoted or other scalars become string leaves.
+  // children are sorted by key. booleans, sequences and nulls are not supported.
+  static Tree fromYaml(const YAML::Node &yaml) {
     struct Impl {
-      using Value = XmlRpc::XmlRpcValue;
-      static Node apply(const Value &value) {
-        switch (value.getType()) {
-        case Value::TypeInt:
-          // use a const_cast before conversion
-          // because there is no const version of Value::operator int&() as of kinetic
-          // (should be safe if only reads the value)
-          return static_cast<int>(const_cast<Value &>(value));
-        case Value::TypeDouble:
-          return static_cast<double>(const_cast<Value &>(value));
-        case Value::TypeString:
-          return static_cast<std::string>(const_cast<Value &>(value));
-        case Value::TypeStruct: {
+      static Node apply(const YAML::Node &yaml) {
+        if (yaml.IsMap()) {
           Parent parent;
-          boost::for_each(value, [&parent](const Value::ValueStruct::value_type &child) {
+          for (const auto &child : yaml.as<std::map<std::string, YAML::Node>>()) {
             parent.push_back({child.first, apply(child.second)});
-          });
+          }
           return parent;
+        } else if (yaml.IsScalar()) {
+          const bool is_quoted = yaml.Tag() == "!";
+          Int32Leaf int32_value;
+          Float64Leaf float64_value;
+          bool bool_value;
+          if (!is_quoted && YAML::convert<Int32Leaf>::decode(yaml, int32_value)) {
+            return int32_value;
+          } else if (!is_quoted && YAML::convert<Float64Leaf>::decode(yaml, float64_value)) {
+            return float64_value;
+          } else if (is_quoted || !YAML::convert<bool>::decode(yaml, bool_value)) {
+            return yaml.as<StringLeaf>();
+          }
         }
-        default:
-          throw std::runtime_error("fromXmlRpcValue(): Unexpected value type (" +
-                                   boost::lexical_cast<std::string>(value.getType()) + ")");
-        }
+        throw std::runtime_error("fromYaml(): Unexpected value (" + YAML::Dump(yaml) + ")");
       }
     };
 
-    return Impl::apply(value);
+    return Impl::apply(yaml);
   }
 
 private:
