@@ -2,13 +2,13 @@ name: Build
 on:
   push:
     branches:
-      - main
+      - jazzy
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        rosdistro: [kinetic, melodic, noetic]
+        rosdistro: [jazzy]
     runs-on: ubuntu-latest
     container:
       image: ros:${{ matrix.rosdistro }}-ros-base
@@ -37,9 +37,10 @@ jobs:
       - name: Build
         run: |
           source /opt/ros/${{ matrix.rosdistro }}/setup.bash
-          catkin_make
+          colcon build
       # Tests
       - name: Run tests
         run: |
           source /opt/ros/${{ matrix.rosdistro }}/setup.bash
-          catkin_make run_tests
+          colcon test
+          colcon test-result --verbose

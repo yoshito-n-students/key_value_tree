@@ -1,6 +1,5 @@
-#include <key_value_tree/FlattenTree.h>
 #include <key_value_tree/tree.hpp>
-#include <ros/time.h>
+#include <rclcpp/time.hpp>
 
 #include <gtest/gtest.h>
 
@@ -12,10 +11,10 @@ TEST(FlattenTree, fromTree) {
                        P{{"int32", 42},      //
                          {"float64", 42.}}}, //
                       {"string", "42"}};
-  const ros::Time stamp = ros::Time(1234, 5678);
+  const rclcpp::Time stamp(1234, 5678, RCL_ROS_TIME);
   const FlattenTree flatten_tree = tree.flatten(stamp);
   // stamp
-  ASSERT_EQ(stamp, flatten_tree.header.stamp);
+  ASSERT_EQ(stamp, rclcpp::Time(flatten_tree.header.stamp));
   // int32 leaf
   ASSERT_EQ(1, flatten_tree.int32_paths.size());
   ASSERT_EQ("number/int32", flatten_tree.int32_paths[0]);
